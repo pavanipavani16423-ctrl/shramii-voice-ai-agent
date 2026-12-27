@@ -1,0 +1,10 @@
+{"customer_id":"C001","language":"English","text":"I want to confirm my AC repair appointment tomorrow at 10 AM.","intent":"confirm","appliance":"AC","problem":"Not cooling properly","preferred_time":"10AM","human_handoff":false}
+{"customer_id":"C002","language":"Hindi","text":"मुझे अपनी वॉशिंग मशीन की मरम्मत करवानी है।","intent":"repair_request","appliance":"Washing Machine","problem":"Needs repair","preferred_time":"","human_handoff":false}
+{"customer_id":"C003","language":"English","text":"Please cancel my refrigerator repair appointment.","intent":"cancel","appliance":"Refrigerator","problem":"Not cooling","preferred_time":"","human_handoff":false}
+{"customer_id":"C004","language":"Hindi","text":"मेरा एसी ठंडा नहीं कर रहा है।","intent":"repair_request","appliance":"AC","problem":"Not cooling","preferred_time":"","human_handoff":false}
+{"customer_id":"C005","language":"English","text":"Can you reschedule my appointment to 11 AM tomorrow?","intent":"reschedule","appliance":"AC","problem":"Water leakage","preferred_time":"11AM","human_handoff":false}
+{"customer_id":"C006","language":"Hindi","text":"मेरे एसी से जलने की गंध आ रही है।","intent":"urgent_issue","appliance":"AC","problem":"Burning smell","preferred_time":"","human_handoff":true}
+{"customer_id":"C007","language":"English","text":"I am available after lunch.","intent":"unclear_time","appliance":"Washing Machine","problem":"Not starting","preferred_time":"after lunch","human_handoff":true}
+{"customer_id":"C008","language":"Hindi","text":"कृपया मुझे दोबारा फोन मत करना।","intent":"do_not_call","appliance":"","problem":"","preferred_time":"","human_handoff":false}
+{"customer_id":"C009","language":"English","text":"What is the repair cost for my microwave?","intent":"faq_unknown","appliance":"Microwave","problem":"Unknown repair cost question","preferred_time":"","human_handoff":true}
+{"customer_id":"C010","language":"Hindi","text":"कृपया कल सुबह 10 बजे का समय बुक करें।","intent":"appointment_request","appliance":"Refrigerator","problem":"Not working properly","preferred_time":"10AM","human_handoff":false}

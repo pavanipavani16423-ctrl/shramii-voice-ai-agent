@@ -1,0 +1,47 @@
+HOME APPLIANCE REPAIR - FAQ AND PRICE LIST
+
+Note: The following prices are sample/mock prices for this assignment.
+
+1. AIR CONDITIONER REPAIR
+Question: How much does AC servicing cost?
+Answer: Basic AC servicing costs approximately Rs. 500.
+
+Question: How much does AC gas filling cost?
+Answer: AC gas filling starts from Rs. 2500.
+
+Question: My AC is not cooling. What should I do?
+Answer: Please book a technician visit. The technician will inspect the AC and identify the issue.
+
+2. REFRIGERATOR REPAIR
+Question: How much does refrigerator inspection cost?
+Answer: Refrigerator inspection costs approximately Rs. 300.
+
+Question: My refrigerator is not cooling. What should I do?
+Answer: Please book a technician visit for inspection.
+
+3. WASHING MACHINE REPAIR
+Question: How much does washing machine servicing cost?
+Answer: Basic washing machine servicing costs approximately Rs. 400.
+
+Question: My washing machine is not working. What should I do?
+Answer: Please arrange a technician visit.
+
+4. GENERAL QUESTIONS
+
+Question: When will the technician visit?
+Answer: The technician will visit during the confirmed appointment time slot.
+
+Question: Can I reschedule my appointment?
+Answer: Yes. You can request a different appointment time.
+
+Question: Can I cancel my appointment?
+Answer: Yes. You can request appointment cancellation.
+
+Question: What if I have an urgent repair issue?
+Answer: Urgent safety-related issues will be forwarded to our human support team.
+
+5. HUMAN SUPPORT
+
+If the requested information or repair price is not available in this FAQ, do not guess the answer.
+
+Response: Sorry, I don't have confirmed information about this. I will forward your question to our human support team.

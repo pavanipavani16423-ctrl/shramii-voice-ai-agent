@@ -1,0 +1,7 @@
+langchain
+langgraph
+langsmith
+python-dotenv
+rank-bm25
+psycopg2-binary
+pymongo
