@@ -1,7 +1,9 @@
 from dotenv import load_dotenv
 load_dotenv()
 
+from datetime import date
 from typing import TypedDict
+
 from langgraph.graph import StateGraph, START, END
 
 from agents.calling_agent import calling_agent
@@ -17,6 +19,8 @@ from database.mongo_db import (
     save_extracted_details,
     save_decision_log
 )
+
+from database.postgres_db import save_customer_visit
 
 
 class AgentState(TypedDict, total=False):
@@ -43,12 +47,36 @@ class AgentState(TypedDict, total=False):
 
 
 def safe_mongo_save(save_function, data):
-    """Save agent output without stopping the workflow if DB fails."""
+    """Save data to MongoDB without stopping the workflow."""
     try:
         save_function(data)
         print("MongoDB: Data saved successfully.")
     except Exception as error:
         print("MongoDB save warning:", error)
+
+
+def safe_postgres_save(customer_details, customer_name):
+    """Save a completed customer visit to PostgreSQL."""
+    try:
+        saved = save_customer_visit(
+            customer_name=customer_name,
+            appliance_problem=customer_details.get("problem", ""),
+            address_landmark=(
+                customer_details.get("landmark")
+                or customer_details.get("location")
+                or ""
+            ),
+            visit_date=date.today(),
+            time_slot=customer_details.get("preferred_time", "")
+        )
+
+        if saved:
+            print("PostgreSQL: Customer visit saved successfully.")
+        else:
+            print("PostgreSQL: Visit was not saved.")
+
+    except Exception as error:
+        print("PostgreSQL save warning:", error)
 
 
 def start_router(state):
@@ -70,7 +98,10 @@ def rag_node(state):
             "customer_id": state.get("customer_id", "UNKNOWN"),
             "decision": "human_handoff",
             "status": "human_handoff",
-            "reason": result.get("reason", "FAQ requires human support")
+            "reason": result.get(
+                "reason",
+                "FAQ requires human support"
+            )
         })
 
     return {
@@ -134,13 +165,36 @@ def detail_node(state):
         )
 
     customer_details = result["details"].copy()
-    customer_details["customer_id"] = state.get("customer_id", "C001")
+    customer_details["customer_id"] = state.get(
+        "customer_id", "C001"
+    )
 
     safe_mongo_save(save_extracted_details, {
         "customer_id": state.get("customer_id", "C001"),
         "details": customer_details,
         "status": result.get("status")
     })
+
+    # Save completed structured appointment details to PostgreSQL.
+    # Free-text extraction tests are not saved as appointments.
+    if result.get("status") == "complete" and not state.get("message"):
+        customer_details.setdefault(
+            "problem", state.get("problem", "")
+        )
+        customer_details.setdefault(
+            "landmark", state.get("landmark", "")
+        )
+        customer_details.setdefault(
+            "location", state.get("location", "")
+        )
+        customer_details.setdefault(
+            "preferred_time", state.get("preferred_time", "")
+        )
+
+        safe_postgres_save(
+            customer_details,
+            state.get("customer_name", "")
+        )
 
     return {
         "detail_result": result,
@@ -275,8 +329,8 @@ if __name__ == "__main__":
 
     elif mode == "2":
         initial_state = {
-            "customer_name": "Pavani",
-            "customer_id": "C001",
+            "customer_name": "Ravi Kumar",
+            "customer_id": "1",
             "choice": "1",
             "appliance": "Air Conditioner",
             "problem": "AC is not cooling",
@@ -284,16 +338,30 @@ if __name__ == "__main__":
             "landmark": "Near bus stand",
             "preferred_time": "10AM",
             "technicians": [
-                {"name": "Ravi", "available_slots": ["10AM", "11AM"], "assigned_visits": []},
-                {"name": "Suresh", "available_slots": ["12PM", "2PM"], "assigned_visits": []},
-                {"name": "Kiran", "available_slots": ["3PM", "4PM"], "assigned_visits": []}
+                {
+                    "name": "Ravi",
+                    "available_slots": ["10AM", "11AM"],
+                    "assigned_visits": []
+                },
+                {
+                    "name": "Suresh",
+                    "available_slots": ["12PM", "2PM"],
+                    "assigned_visits": []
+                },
+                {
+                    "name": "Kiran",
+                    "available_slots": ["3PM", "4PM"],
+                    "assigned_visits": []
+                }
             ],
             "waiting_list": []
         }
+
         result = app.invoke(initial_state)
 
     elif mode == "3":
         message = input("\nEnter the customer's message: ")
+
         result = app.invoke({
             "customer_id": "C001",
             "message": message
