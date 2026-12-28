@@ -1,18 +1,8 @@
-from agents.decision_agent import decision_agent
-
-
-def run_test(name, customer, technicians, waiting_list, expected):
-    result = decision_agent(customer, technicians, waiting_list)
-
-    passed = result["status"] == expected
-
-    print(f"\n{name}")
-    print("Expected:", expected)
-    print("Actual:", result["status"])
-    print("Result:", "PASS" if passed else "FAIL")
-    print("Details:", result)
-
-    return passed
+import pytest
+from agents.decision_agent import (
+    decision_agent,
+    generate_tomorrow_schedule
+)
 
 
 def create_technicians():
@@ -24,108 +14,160 @@ def create_technicians():
         },
         {
             "name": "Suresh",
-            "available_slots": ["12PM", "2PM"],
+            "available_slots": ["12PM"],
             "assigned_visits": []
         }
     ]
 
 
-def test_all_scenarios():
-    results = []
+# TEST 1: Available technician assignment
+def test_available_technician_assignment():
+    technicians = create_technicians()
 
-    # Test 1: Invalid keypad input
-    print("\nTEST 1: Customer presses 7")
-    selected_key = "7"
-    valid_keys = ["1", "2", "3"]
-    passed = selected_key not in valid_keys
-    print("Expected: Invalid key should be rejected")
-    print("Result:", "PASS" if passed else "FAIL")
-    results.append(passed)
+    result = decision_agent(
+        {"customer_id": "C001", "problem": "AC repair",
+         "preferred_time": "10AM"},
+        technicians, []
+    )
 
-    # Test 2: Customer does not answer
-    print("\nTEST 2: Customer does not answer")
-    call_status = "no_answer"
-    passed = call_status == "no_answer"
-    print("Expected: Record no-answer status")
-    print("Result:", "PASS" if passed else "FAIL")
-    results.append(passed)
+    assert result["status"] == "assigned"
+    assert result["assignment"]["technician"] == "Ravi"
 
-    # Test 3: Customer presses 1 but says not home
-    print("\nTEST 3: Customer is not at home")
-    selected_key = "1"
-    response_text = "I am not at home"
-    passed = selected_key == "1" and "not at home" in response_text.lower()
-    print("Expected: Send for rescheduling")
-    print("Result:", "PASS" if passed else "FAIL")
-    results.append(passed)
 
-    # Test 4: Customer gives unclear time
-    results.append(run_test(
-        "TEST 4: Customer says after lunch",
-        {
-            "customer_id": "C004",
-            "problem": "Refrigerator not cooling",
-            "preferred_time": "Maybe after lunch"
-        },
-        create_technicians(),
-        [],
-        "human_handoff"
-    ))
+# TEST 2: No available slot
+def test_no_available_slot():
+    result = decision_agent(
+        {"customer_id": "C002", "problem": "AC repair",
+         "preferred_time": "5PM"},
+        create_technicians(), []
+    )
 
-    # Test 5: All technician slots are full
+    assert result["status"] == "waiting_list"
+
+
+# TEST 3: Urgent safety issue
+def test_urgent_issue_human_handoff():
+    result = decision_agent(
+        {"customer_id": "C003", "problem": "Burning smell from AC",
+         "preferred_time": "10AM"},
+        create_technicians(), []
+    )
+
+    assert result["status"] == "human_handoff"
+    assert "Urgent" in result["reason"]
+
+
+# TEST 4: Unclear preferred time
+def test_unclear_time_human_handoff():
+    result = decision_agent(
+        {"customer_id": "C004", "problem": "Fridge repair",
+         "preferred_time": "Maybe after lunch"},
+        create_technicians(), []
+    )
+
+    assert result["status"] == "human_handoff"
+
+
+# TEST 5: Missing preferred time
+def test_missing_time_human_handoff():
+    result = decision_agent(
+        {"customer_id": "C005", "problem": "Washing machine repair"},
+        create_technicians(), []
+    )
+
+    assert result["status"] == "human_handoff"
+
+
+# TEST 6: Cancelled slot filled from waiting list
+def test_cancelled_slot_filled_from_waiting_list():
     technicians = [
-        {
-            "name": "Ravi",
-            "available_slots": [],
-            "assigned_visits": []
-        }
+        {"name": "Ravi", "available_slots": [], "assigned_visits": []}
     ]
-    results.append(run_test(
-        "TEST 5: Customer requests a full slot",
-        {
-            "customer_id": "C005",
-            "problem": "Washing machine repair",
-            "preferred_time": "10AM"
-        },
-        technicians,
-        [],
-        "waiting_list"
-    ))
 
-    # Test 6: Burning smell from AC
-    results.append(run_test(
-        "TEST 6: Urgent burning smell",
+    visits = [
         {
             "customer_id": "C006",
-            "problem": "Burning smell coming from AC",
-            "preferred_time": "11AM"
+            "problem": "AC repair",
+            "technician": "Ravi",
+            "preferred_time": "10AM",
+            "status": "cancelled"
+        }
+    ]
+
+    waiting_list = [
+        {
+            "customer_id": "W001",
+            "problem": "Fridge repair",
+            "preferred_time": "10AM"
+        }
+    ]
+
+    result = generate_tomorrow_schedule(
+        visits, technicians, waiting_list
+    )
+
+    assert any(
+        item["customer_id"] == "W001"
+        and item["status"] == "assigned_from_waiting_list"
+        for item in result["schedule"]
+    )
+
+
+# TEST 7: Duplicate technician/time booking prevention
+def test_duplicate_booking_prevention():
+    technicians = [
+        {"name": "Ravi", "available_slots": ["10AM"],
+         "assigned_visits": []}
+    ]
+
+    visits = [
+        {
+            "customer_id": "C007",
+            "problem": "AC repair",
+            "technician": "Ravi",
+            "preferred_time": "10AM",
+            "status": "booked"
         },
-        create_technicians(),
-        [],
-        "human_handoff"
-    ))
+        {
+            "customer_id": "C008",
+            "problem": "Fridge repair",
+            "technician": "Ravi",
+            "preferred_time": "10AM",
+            "status": "booked"
+        }
+    ]
 
-    # Test 7: Unknown repair cost question
-    print("\nTEST 7: Unknown repair cost question")
-    faq_answer_found = False
-    passed = not faq_answer_found
-    print("Expected: Human handoff when FAQ has no answer")
-    print("Result:", "PASS" if passed else "FAIL")
-    results.append(passed)
+    result = generate_tomorrow_schedule(visits, technicians, [])
 
-    # Test 8: Customer requests no more calls
-    print("\nTEST 8: Do not call again")
-    do_not_call = True
-    passed = do_not_call
-    print("Expected: Customer should be marked do-not-call")
-    print("Result:", "PASS" if passed else "FAIL")
-    results.append(passed)
+    assert len(result["schedule"]) == 1
+    assert result["duplicate_booking_check"] == "PASSED"
+    assert any(
+        item["customer_id"] == "C008"
+        and item["status"] == "human_handoff"
+        for item in result["decisions"]
+    )
 
-    print("\n========== TEST SUMMARY ==========")
-    print("Total tests:", len(results))
-    print("Passed:", sum(results))
-    print("Failed:", len(results) - sum(results))
+
+# TEST 8: Urgent waiting-list case
+def test_urgent_waiting_list_handoff():
+    waiting_list = [
+        {
+            "customer_id": "W008",
+            "problem": "Smoke coming from washing machine",
+            "preferred_time": "10AM"
+        }
+    ]
+
+    result = generate_tomorrow_schedule(
+        [], create_technicians(), waiting_list
+    )
+
+    assert any(
+        item["customer_id"] == "W008"
+        and item["status"] == "human_handoff"
+        for item in result["decisions"]
+    )
 
 
 if __name__ == "__main__":
-    test_all_scenarios()
+    pytest.main([__file__, "-v", "-s"])
