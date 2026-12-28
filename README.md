@@ -62,7 +62,8 @@ Workflow Orchestration| LangGraph
 Retrieval| BM25, Rank-BM25
 Relational Database| PostgreSQL
 Document Database| MongoDB
-Observability| LangSmith
+Tracing and Observability| LangSmith
+Environment Management| Python Virtual Environment
 Configuration| Python-dotenv
 Version Control| Git and GitHub
 
@@ -130,7 +131,7 @@ Collections:
 - "extracted_details"
 - "agent_decision_logs"
 
-These collections support storing call transcript examples, extracted customer information, and agent decision records.
+These collections support storing call transcripts, extracted customer information, and agent decision records.
 
 7. Installation and Setup
 
@@ -163,14 +164,16 @@ Configure Environment Variables
 
 Create a ".env" file in the project root directory.
 
-Add the required LangSmith configuration:
+Add the required configuration:
 
 LANGSMITH_TRACING=true
 LANGSMITH_ENDPOINT=https://apac.api.smith.langchain.com
 LANGSMITH_API_KEY=your_api_key
 LANGSMITH_PROJECT=shramii-voice-ai-agent
 
-Security: Never upload your ".env" file or expose API keys publicly.
+Configure PostgreSQL and MongoDB connection settings if required by your local environment.
+
+Security: Never upload your ".env" file or expose API keys and database credentials publicly.
 
 8. Running the Application
 
@@ -182,7 +185,7 @@ Run the LangGraph workflow:
 
 python graph.py
 
-The application provides options for FAQ queries and appointment confirmation scenarios.
+The workflow provides options for FAQ queries, appointment confirmation, and free-text customer detail testing.
 
 9. Testing
 
@@ -201,9 +204,9 @@ The eight test scenarios cover:
 7. Customer asks an unsupported repair-cost question.
 8. Customer requests not to receive further calls.
 
-Recorded test result: 8 scenarios passed, 0 failed.
+Recorded test result: 8 scenarios passed, 0 failed in the recorded test run.
 
-Note: Some scenarios use simplified mock checks, while others exercise the decision agent.
+Some scenarios use simplified mock checks, while others exercise the decision agent.
 
 10. Integration Design
 
@@ -218,9 +221,9 @@ It describes the proposed API and webhook architecture, database responsibilitie
 The current implementation demonstrates:
 
 - Multi-agent workflow orchestration using LangGraph.
-- Appointment confirmation, cancellation, and rescheduling logic.
+- Appointment response handling.
 - Customer repair detail collection.
-- Technician assignment and human escalation decisions.
+- Technician assignment and escalation decisions.
 - BM25-based FAQ retrieval.
 - PostgreSQL database schema and sample records.
 - MongoDB collections and sample documents.
@@ -231,11 +234,10 @@ The current implementation demonstrates:
 12. Future Enhancements
 
 - Integrate speech-to-text and text-to-speech for real-time voice conversations.
-- Implement robust Hindi and English free-text information extraction.
+- Implement more robust Hindi and English free-text information extraction.
 - Extend BM25 retrieval into hybrid keyword and vector retrieval.
-- Automate tomorrow's technician scheduling and waiting-list slot allocation.
-- Integrate database operations directly into the agent workflow.
-- Improve automated testing and end-to-end validation.
+- Integrate automated scheduling and waiting-list allocation with PostgreSQL.
+- Improve automated end-to-end testing.
 - Complete and verify LangSmith trace submission.
 - Integrate telephony APIs for real customer calls.
 
@@ -243,7 +245,7 @@ The current implementation demonstrates:
 
 Shramii Voice AI Agent demonstrates how multi-agent AI workflows can support home appliance repair appointment management.
 
-By combining LangGraph orchestration, specialized AI agents, retrieval-based FAQ assistance, structured database design, and human escalation, this project provides a foundation for intelligent customer-service automation.
+By combining LangGraph orchestration, specialized agents, retrieval-based FAQ assistance, structured database design, and human escalation, this project provides a foundation for intelligent customer-service automation.
 
 14. GitHub Repository
 

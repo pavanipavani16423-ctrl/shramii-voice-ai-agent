@@ -1,12 +1,22 @@
 from dotenv import load_dotenv
 load_dotenv()
+
 from typing import TypedDict
 from langgraph.graph import StateGraph, START, END
 
 from agents.calling_agent import calling_agent
 from agents.detail_agent import detail_agent
-from agents.decision_agent import decision_agent
+from agents.decision_agent import (
+    decision_agent,
+    generate_tomorrow_schedule
+)
 from agents.rag_agent import rag_agent
+
+from database.mongo_db import (
+    save_call_transcript,
+    save_extracted_details,
+    save_decision_log
+)
 
 
 class AgentState(TypedDict, total=False):
@@ -14,6 +24,7 @@ class AgentState(TypedDict, total=False):
     customer_id: str
     choice: str
     question: str
+    message: str
     appliance: str
     problem: str
     location: str
@@ -21,24 +32,46 @@ class AgentState(TypedDict, total=False):
     preferred_time: str
     technicians: list
     waiting_list: list
+    visits: list
     call_result: dict
     detail_result: dict
     decision_result: dict
+    schedule_result: dict
     rag_result: dict
     customer_details: dict
     final_status: str
 
 
-# Decide whether to answer an FAQ question or process an appointment.
-def start_router(state: AgentState):
+def safe_mongo_save(save_function, data):
+    """Save agent output without stopping the workflow if DB fails."""
+    try:
+        save_function(data)
+        print("MongoDB: Data saved successfully.")
+    except Exception as error:
+        print("MongoDB save warning:", error)
+
+
+def start_router(state):
+    if state.get("visits") is not None:
+        return "schedule"
     if state.get("question"):
         return "faq"
+    if state.get("message"):
+        return "details"
     return "calling"
 
 
-# RAG node
-def rag_node(state: AgentState):
+# FAQ Agent
+def rag_node(state):
     result = rag_agent(state["question"])
+
+    if result["status"] == "human_handoff":
+        safe_mongo_save(save_decision_log, {
+            "customer_id": state.get("customer_id", "UNKNOWN"),
+            "decision": "human_handoff",
+            "status": "human_handoff",
+            "reason": result.get("reason", "FAQ requires human support")
+        })
 
     return {
         "rag_result": result,
@@ -46,25 +79,34 @@ def rag_node(state: AgentState):
     }
 
 
-def route_after_rag(state: AgentState):
+def route_after_rag(state):
     if state["rag_result"]["status"] == "answered":
         return "end"
     return "human_handoff"
 
 
-def human_handoff_node(state: AgentState):
-    return {
-        "final_status": "human_handoff"
-    }
+# Human handoff
+def human_handoff_node(state):
+    return {"final_status": "human_handoff"}
 
 
-# Calling node
-def calling_node(state: AgentState):
+# Calling Agent
+def calling_node(state):
     result = calling_agent(
-        state["customer_name"],
-        state["customer_id"],
+        state.get("customer_name", "Customer"),
+        state.get("customer_id", "C001"),
         state.get("choice")
     )
+
+    safe_mongo_save(save_call_transcript, {
+        "customer_id": state.get("customer_id", "C001"),
+        "customer_name": state.get("customer_name", "Customer"),
+        "transcript": result.get("message", ""),
+        "customer_input": str(state.get("choice", "")),
+        "follow_up": result.get("follow_up"),
+        "status": result.get("status"),
+        "timestamp": result.get("timestamp")
+    })
 
     return {
         "call_result": result,
@@ -72,27 +114,33 @@ def calling_node(state: AgentState):
     }
 
 
-def route_after_call(state: AgentState):
-    status = state["call_result"]["status"]
-
-    if status == "confirmed":
-        return "collect_details"
-
+def route_after_call(state):
+    if state["call_result"]["status"] == "confirmed":
+        return "details"
     return "end"
 
 
-# Detail collection node
-def detail_node(state: AgentState):
-    result = detail_agent(
-        state.get("appliance", ""),
-        state.get("problem", ""),
-        state.get("location", ""),
-        state.get("landmark", ""),
-        state.get("preferred_time", "")
-    )
+# Detail Agent
+def detail_node(state):
+    if state.get("message"):
+        result = detail_agent(message=state["message"])
+    else:
+        result = detail_agent(
+            appliance=state.get("appliance", ""),
+            problem=state.get("problem", ""),
+            location=state.get("location", ""),
+            landmark=state.get("landmark", ""),
+            preferred_time=state.get("preferred_time", "")
+        )
 
-    customer_details = result["details"]
-    customer_details["customer_id"] = state["customer_id"]
+    customer_details = result["details"].copy()
+    customer_details["customer_id"] = state.get("customer_id", "C001")
+
+    safe_mongo_save(save_extracted_details, {
+        "customer_id": state.get("customer_id", "C001"),
+        "details": customer_details,
+        "status": result.get("status")
+    })
 
     return {
         "detail_result": result,
@@ -101,24 +149,56 @@ def detail_node(state: AgentState):
     }
 
 
-def route_after_details(state: AgentState):
-    if state["detail_result"]["status"] == "complete":
-        return "make_decision"
+def route_after_details(state):
+    if state.get("message"):
+        return "end"
 
-    return "end"
+    status = state["detail_result"]["status"]
+
+    if status == "complete":
+        return "decision"
+
+    return "human_handoff"
 
 
-# Decision node
-def decision_node(state: AgentState):
+# Individual appointment decision
+def decision_node(state):
     result = decision_agent(
         state["customer_details"],
-        state["technicians"],
-        state["waiting_list"]
+        state.get("technicians", []),
+        state.get("waiting_list", [])
     )
+
+    safe_mongo_save(save_decision_log, {
+        "customer_id": state.get("customer_id", "C001"),
+        "decision": result.get("status"),
+        "status": result.get("status"),
+        "decision_details": result
+    })
 
     return {
         "decision_result": result,
         "final_status": result["status"]
+    }
+
+
+# Full schedule generation
+def schedule_node(state):
+    result = generate_tomorrow_schedule(
+        visits=state.get("visits", []),
+        technicians=state.get("technicians", []),
+        waiting_list=state.get("waiting_list", [])
+    )
+
+    safe_mongo_save(save_decision_log, {
+        "decision": "schedule_generated",
+        "status": "schedule_generated",
+        "schedule_details": result
+    })
+
+    return {
+        "schedule_result": result,
+        "final_status": "schedule_generated"
     }
 
 
@@ -130,13 +210,16 @@ builder.add_node("human_handoff", human_handoff_node)
 builder.add_node("calling", calling_node)
 builder.add_node("details", detail_node)
 builder.add_node("decision", decision_node)
+builder.add_node("schedule", schedule_node)
 
 builder.add_conditional_edges(
     START,
     start_router,
     {
         "faq": "rag",
-        "calling": "calling"
+        "calling": "calling",
+        "details": "details",
+        "schedule": "schedule"
     }
 )
 
@@ -155,7 +238,7 @@ builder.add_conditional_edges(
     "calling",
     route_after_call,
     {
-        "collect_details": "details",
+        "details": "details",
         "end": END
     }
 )
@@ -164,37 +247,33 @@ builder.add_conditional_edges(
     "details",
     route_after_details,
     {
-        "make_decision": "decision",
+        "decision": "decision",
+        "human_handoff": "human_handoff",
         "end": END
     }
 )
 
 builder.add_edge("decision", END)
+builder.add_edge("schedule", END)
 
 app = builder.compile()
 
 
 if __name__ == "__main__":
+    import json
 
-    print("\n--- Voice AI Agent System ---")
+    print("\n========== SHRAMII VOICE AI AGENT ==========")
     print("1. Customer FAQ question")
     print("2. Appointment confirmation")
+    print("3. Test free-text customer details")
 
-    mode = input("\nChoose option (1 or 2): ").strip()
+    mode = input("\nChoose option (1, 2 or 3): ").strip()
 
     if mode == "1":
-
         question = input("\nCustomer question: ")
-
-        result = app.invoke({
-            "question": question
-        })
-
-        print("\n========== FINAL RESULT ==========")
-        print(result)
+        result = app.invoke({"question": question})
 
     elif mode == "2":
-
         initial_state = {
             "customer_name": "Pavani",
             "customer_id": "C001",
@@ -205,29 +284,24 @@ if __name__ == "__main__":
             "landmark": "Near bus stand",
             "preferred_time": "10AM",
             "technicians": [
-                {
-                    "name": "Ravi",
-                    "available_slots": ["10AM", "11AM"],
-                    "assigned_visits": []
-                },
-                {
-                    "name": "Suresh",
-                    "available_slots": ["12PM", "2PM"],
-                    "assigned_visits": []
-                },
-                {
-                    "name": "Kiran",
-                    "available_slots": ["3PM", "4PM"],
-                    "assigned_visits": []
-                }
+                {"name": "Ravi", "available_slots": ["10AM", "11AM"], "assigned_visits": []},
+                {"name": "Suresh", "available_slots": ["12PM", "2PM"], "assigned_visits": []},
+                {"name": "Kiran", "available_slots": ["3PM", "4PM"], "assigned_visits": []}
             ],
             "waiting_list": []
         }
-
         result = app.invoke(initial_state)
 
-        print("\n========== FINAL RESULT ==========")
-        print(result)
+    elif mode == "3":
+        message = input("\nEnter the customer's message: ")
+        result = app.invoke({
+            "customer_id": "C001",
+            "message": message
+        })
 
     else:
-        print("Invalid option. Please choose 1 or 2.")
+        print("Invalid option.")
+        raise SystemExit
+
+    print("\n========== FINAL WORKFLOW RESULT ==========")
+    print(json.dumps(result, indent=4, ensure_ascii=False))
